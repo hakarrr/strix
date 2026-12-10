@@ -18,6 +18,18 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _read_only_uri(path: Path) -> str:
+    """A SQLite read-only URI for *path*, whatever its directory is named.
+
+    Interpolating the path into ``file:{path}?mode=ro`` lets a ``#`` in a
+    directory name start a URI fragment and a ``?`` start a query, so the reader
+    opened a different path, lost ``mode=ro`` with it, and created an empty
+    database beside the run instead of reading the run's own. ``as_uri``
+    percent-encodes the path, and SQLite decodes it back.
+    """
+    return f"{path.resolve().as_uri()}?mode=ro"
+
+
 def load_session_history(run_dir: Path, agent_ids: Any) -> list[tuple[str, dict[str, Any], str]]:
     agents_db = runtime_state_dir(run_dir) / "agents.db"
     session_ids = [aid for aid in agent_ids if isinstance(aid, str)]
@@ -31,7 +43,7 @@ def load_session_history(run_dir: Path, agent_ids: Any) -> list[tuple[str, dict[
     conn: sqlite3.Connection | None = None
     try:
         conn = sqlite3.connect(
-            f"file:{agents_db}?mode=ro",
+            _read_only_uri(agents_db),
             uri=True,
             check_same_thread=False,
         )
